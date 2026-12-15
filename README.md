@@ -70,10 +70,23 @@ caching. vLLM can only serve method 1 without engine changes, so the connector p
 that one. Methods 2 to 4 recompute tokens inside the prefix at every layer, which would need
 scheduler changes, and editing vLLM is out of scope.
 
-The correction algorithms come from prior work, and we don't propose a new one. What we add is
-engineering and evaluation: all four methods compared on one conversational-memory workload
-under one cost accounting, an independent reimplementation of AgentKVShift (it has no public
-code), and non-prefix reuse served through vLLM's public KV connector API.
+The first phase built the baseline: all four methods compared on one conversational-memory
+workload under one cost accounting, an independent reimplementation of AgentKVShift (it has no
+public code), and non-prefix reuse served through vLLM's public KV connector API.
+
+## Current direction: building on AgentKVShift
+
+AgentKVShift adds one mean shift per chunk to every token it doesn't recompute, which assumes
+the error is about the same across a chunk. Our E1 run suggests it isn't. At a 12% recompute
+budget AgentKVShift reaches F1 0.210, against 0.319 for full prefill, and most of the lost
+answers are the model saying the information was "not mentioned".
+
+The second phase starts by measuring the real per-token, per-layer error of reused KV against
+full prefill: its rank, how uniform it is within a chunk, how it grows with depth, and which
+tokens the question attends to. Those measurements decide the extension. The candidates are a
+per-token linear correction fit on the probe tokens, probe selection guided by the question's
+attention, and a hybrid that always recomputes chunk starts and shifts the rest. Each one is
+compared with AgentKVShift at the same charged budget, on the same saved retrievals.
 
 ## Setup
 
@@ -106,15 +119,15 @@ code), and non-prefix reuse served through vLLM's public KV connector API.
 | C1 memory pipeline | built, ran on PACE |
 | C2 KV store, re-rotation, selective recompute, 4 methods | built |
 | E0 correctness gate | **passed** Oct 7: worst max-abs logit error 4.6e-5 vs. a 1e-3 tolerance (20 prompts, fp32) |
-| E1 quality sweep, full baselines | running on PACE |
-| E2 prefill time vs. k | job list ready |
-| C3 vLLM connector | built; E5 match check not run yet |
-| C4 Zipf workload, C5 serving benchmark | not built |
+| E1 quality sweep, all 1,986 questions | done: full 0.319, re-position only 0.152, AgentKVShift 0.210 at a 12% budget and 0.302 at 70% (F1, categories 1-4) |
+| E2 prefill time vs. k | k-sweep done on 300 questions |
+| C3 vLLM connector, E5 match check | built; served F1 0.120 vs. 0.119 in Transformers (n=100) |
+| C4 Zipf workload, C5 serving benchmark, E3/E4 | done: at k=10 the connector's median TTFT is 26.6 ms, vs. 60.6 ms for full prefill and 55.2 ms with prefix caching |
+| AgentKVShift extension | next: error diagnosis, then the extension |
 
-First signal from a 100-question smoke run: uncorrected reuse (method 1) drops F1 from 0.244
-to 0.129. Separate profiling over 12 prompts (about 2.3K tokens each, H100) puts median prefill
-at 78.9 ms for full prefill and 29.9 ms for method 1. Closing that quality gap at a
-small recompute budget is what methods 2 to 4 are for, and E1 measures how well each does it.
+Profiling over 12 prompts (about 2.3K tokens each, H100) puts median prefill at 78.9 ms for
+full prefill and 29.9 ms for method 1. None of the four methods closes the quality gap at a
+10-15% budget, which is the gap the AgentKVShift extension goes after.
 
 ## Repo layout
 

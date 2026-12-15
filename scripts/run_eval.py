@@ -62,6 +62,53 @@ class Timer:
             self.ms = (time.perf_counter() - self.t) * 1000
 
 
+# LoCoMo's code comments; analyze.py uses the same names
+CAT_NAMES = {1: "multi-hop", 2: "temporal", 3: "open-domain", 4: "single-hop", 5: "adversarial"}
+
+
+def _short(s: str, n: int = 90) -> str:
+    s = " ".join(str(s).split())
+    return s if len(s) <= n else s[: n - 3] + "..."
+
+
+def progress(i, n, row, rows, t_start):
+    """One readable block per progress tick. Category 5's stored answer is the distractor
+    (the correct reply is "not mentioned"), so it is labelled as such."""
+    head = [r["score"] for r in rows if r["category"] != 5]
+    running = f"{sum(head) / len(head):.3f}" if head else "-"
+    elapsed = time.perf_counter() - t_start
+    eta = elapsed / (i + 1) * (n - i - 1)
+    c = row["category"]
+    gold = f"not mentioned (distractor: {_short(row['answer'], 60)})" if c == 5 else _short(row["answer"])
+    print(f"[{i:>5}/{n}] {100 * i / n:3.0f}%  {CAT_NAMES.get(c, c):<11}  score {row['score']:.2f}"
+          f"  | running F1 (1-4) {running}  | elapsed {elapsed / 60:4.1f}m  eta {eta / 60:4.1f}m")
+    print(f"        pred: {_short(row['prediction'])}")
+    print(f"        gold: {gold}")
+
+
+def report(s: dict, path):
+    """Human-readable version of the summary (the .summary.json file is unchanged)."""
+    fmt = lambda x, spec=".3f": "-" if x is None else format(x, spec)
+    lines = [f"\n== {s['name']}  ({s['n']} questions)",
+             f"  F1, categories 1-4     {fmt(s['f1_headline_cat1to4'])}"]
+    for c, v in s["per_category"].items():
+        if int(c) != 5:
+            lines.append(f"    {CAT_NAMES.get(int(c), c):<12} n={v['n']:<5} {fmt(v['mean'])}")
+    if 5 in s["per_category"] or "5" in s["per_category"]:
+        v = s["per_category"].get(5) or s["per_category"]["5"]
+        lines.append(f"  adversarial accuracy   {fmt(v['mean'])}  (n={v['n']}, reported separately)")
+    lines += [f"  zero-F1 share          {fmt(s['zero_f1_share'], '.1%')}",
+              f"  recompute budget       {fmt(s['mean_budget'], '.1%')}",
+              f"  median prefill         {fmt(s['median_prefill_ms'], '.1f')} ms",
+              f"  mean prompt tokens     {fmt(s['mean_prompt_tokens'], ',.0f')}",
+              f"  mean answer words      {fmt(s['mean_answer_words'], '.1f')}"]
+    if "mean_kl_first" in s:
+        lines += [f"  first-token KL         {fmt(s['mean_kl_first'], '.4f')}",
+                  f"  top-1 agreement        {fmt(s['top1_agree'], '.1%')}"]
+    lines.append(f"  summary -> {path}")
+    print("\n".join(lines))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--method", required=True,
@@ -118,6 +165,7 @@ def main():
     # warm-up (kernels, allocator) so the first question's timing is not an outlier
     full_prefill(view, torch.tensor(pb.prefix("warm up") * 4, device=dev))
 
+    t_start = time.perf_counter()
     with open(out / f"{name}.jsonl", "w") as f:
         for i, q in enumerate(qs):
             conv = convs[q["sample_id"]]
@@ -165,7 +213,7 @@ def main():
             f.flush()
             rows.append(row)
             if i % 50 == 0:
-                print(f"[{i}/{len(qs)}] {row['category']} {pred!r} | gold {q['answer']!r} | {row['score']:.2f}")
+                progress(i, len(qs), row, rows, t_start)
 
     by_cat = defaultdict(list)
     for r in rows:
@@ -190,7 +238,7 @@ def main():
         summary["mean_kl_first"] = mean([r["kl_first"] for r in rows])
         summary["top1_agree"] = mean([float(r["top1_agree"]) for r in rows])
     (out / f"{name}.summary.json").write_text(json.dumps(summary, indent=2))
-    print(json.dumps({k: summary[k] for k in summary if k != "config"}, indent=2))
+    report(summary, out / f"{name}.summary.json")
 
 
 if __name__ == "__main__":
