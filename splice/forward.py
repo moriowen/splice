@@ -1,4 +1,4 @@
-"""Manual per-layer forward pass over an HF Mistral model.
+"""Manual per-layer forward pass over an HF decoder (Qwen3, Mistral, Llama).
 
 We drive ``model.model.layers[l]`` ourselves on plain tensors instead of calling
 ``model(...)`` with a ``DynamicCache``, because selective recompute needs:
@@ -34,7 +34,9 @@ SDPA_BACKENDS = [SDPBackend.FLASH_ATTENTION, SDPBackend.EFFICIENT_ATTENTION, SDP
 
 @dataclass
 class ModelView:
-    """The pieces of an HF Mistral/Llama-style model the manual forward needs."""
+    """The pieces of an HF Qwen3/Mistral/Llama-style model the manual forward needs.
+    Qwen3 adds a per-head RMSNorm on q and k before RoPE (``q_norm``/``k_norm``); cached keys
+    are post-norm, post-RoPE, like HF and vLLM."""
 
     model: Any  # HF *ForCausalLM; typed Any because nn.Module.__getattr__ returns Tensor | Module
 
@@ -50,7 +52,9 @@ class ModelView:
         self.n_heads = cfg.num_attention_heads
         self.n_kv = cfg.num_key_value_heads
         self.head_dim = getattr(cfg, "head_dim", None) or cfg.hidden_size // cfg.num_attention_heads
-        self.sliding_window = getattr(cfg, "sliding_window", None)
+        # Qwen3 carries a sliding_window value but only uses it when use_sliding_window is set
+        use_sw = getattr(cfg, "use_sliding_window", True)
+        self.sliding_window = getattr(cfg, "sliding_window", None) if use_sw else None
         if getattr(self.rotary, "attention_scaling", 1.0) != 1.0:
             raise NotImplementedError("RoPE variants with attention scaling (e.g. YaRN) not supported")
         if self.rotary.rope_type not in ("default", "llama3", "linear"):
@@ -81,8 +85,11 @@ class ModelView:
         attn = layer.self_attn
         x = layer.input_layernorm(h)
         s = x.shape[1]
-        q = attn.q_proj(x).view(1, s, -1, self.head_dim).transpose(1, 2)
-        k = attn.k_proj(x).view(1, s, -1, self.head_dim).transpose(1, 2)
+        q = attn.q_proj(x).view(1, s, -1, self.head_dim)
+        k = attn.k_proj(x).view(1, s, -1, self.head_dim)
+        if hasattr(attn, "q_norm"):  # Qwen3: per-head RMSNorm before RoPE
+            q, k = attn.q_norm(q), attn.k_norm(k)
+        q, k = q.transpose(1, 2), k.transpose(1, 2)
         v = attn.v_proj(x).view(1, s, -1, self.head_dim).transpose(1, 2)
         cos, sin = self.rotary(x, pos[None])  # same numerics as HF: fp32 angles, cast to model dtype
         cos, sin = cos.unsqueeze(1), sin.unsqueeze(1)

@@ -57,7 +57,7 @@ def score(prediction: str, answer: str, category: int) -> float:
 
 
 def clean_prediction(text: str) -> str:
-    """Keep the first line; Mistral-Instruct tends to keep talking."""
+    """Keep the first line; instruct models tend to keep talking."""
     return text.strip().split("\n")[0].strip()
 
 

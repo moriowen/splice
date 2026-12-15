@@ -14,8 +14,8 @@ the prompt ahead of the question.
 
 Before the model writes its first token it has to run *prefill*: one pass over every prompt
 token that produces a key and a value vector per token per layer (the KV cache). Prefill cost
-grows with prompt length, and it dominates time to first token (TTFT). For Mistral-7B the KV
-cache is 128 KB per token.
+grows with prompt length, and it dominates time to first token (TTFT). For Qwen3-8B the KV
+cache is 144 KB per token.
 
 Serving engines already avoid some of that work. vLLM's prefix caching and SGLang's
 RadixAttention reuse KV blocks between requests, but only when the requests **start with
@@ -40,7 +40,7 @@ Reused KV is wrong in two ways, though:
 
 ![Error 1 is position and has an exact fix; error 2 is missing context and needs recompute](docs/img/catch.png)
 
-1. **Position.** Mistral uses rotary position embeddings (RoPE), so a cached key encodes where
+1. **Position.** Qwen3 and Mistral use rotary position embeddings (RoPE), so a cached key encodes where
    its token sat. Rotations compose, so one extra rotation by the position difference moves a
    key to its new place exactly. We do this in fp32 and cast once.
 2. **Context.** A chunk cached alone never attended to the chunks now in front of it, so its KV
@@ -92,7 +92,7 @@ compared with AgentKVShift at the same charged budget, on the same saved retriev
 
 | | |
 |---|---|
-| Model | Mistral-7B-Instruct-v0.3, the model AgentKVShift reports on LoCoMo |
+| Model | Qwen3-8B from phase 2 on (dense, all layers full attention); phase 1 used Mistral-7B-Instruct-v0.3, the model AgentKVShift reports on LoCoMo |
 | Quality data | [LoCoMo](https://github.com/snap-research/locomo): 10 long multi-session conversations (17K to 31K tokens), 1,986 questions |
 | Systems data | synthetic memory pool with Zipf-distributed popularity |
 | Retrieval | BM25 top-10, saved to disk once; every run reads the same file |
@@ -119,11 +119,12 @@ compared with AgentKVShift at the same charged budget, on the same saved retriev
 | C1 memory pipeline | built |
 | C2 KV store, re-rotation, selective recompute, 4 methods | built |
 | E0 correctness gate | **passed** Oct 7: worst max-abs logit error 4.6e-5 vs. a 1e-3 tolerance (20 prompts, fp32) |
-| E1 quality sweep, all 1,986 questions | done: full 0.319, re-position only 0.152, AgentKVShift 0.210 at a 12% budget and 0.302 at 70% (F1, categories 1-4) |
+| E1 quality sweep, all 1,986 questions (Mistral-7B) | done: full 0.319, re-position only 0.152, AgentKVShift 0.210 at a 12% budget and 0.302 at 70% (F1, categories 1-4) |
 | E2 prefill time vs. k | k-sweep done on 300 questions |
 | C3 vLLM connector, E5 match check | built; served F1 0.120 vs. 0.119 in Transformers (n=100) |
 | C4 Zipf workload, C5 serving benchmark, E3/E4 | done: at k=10 the connector's median TTFT is 26.6 ms, vs. 60.6 ms for full prefill and 55.2 ms with prefix caching |
-| AgentKVShift extension | next: error diagnosis, then the extension |
+| Phase 2 baselines on Qwen3-8B | next: E0, full and AgentKVShift re-run on the new model |
+| AgentKVShift extension | after that: error diagnosis, then the extension |
 
 Profiling over 12 prompts (about 2.3K tokens each, H100) puts median prefill at 78.9 ms for
 full prefill and 29.9 ms for method 1. None of the four methods closes the quality gap at a
@@ -144,7 +145,7 @@ splice/          the package
   vllm_connector.py ChunkReuseConnector for vLLM 0.27.1
   connector_logic.py vLLM-free parts of the connector (unit-tested)
 scripts/          prepare_data, e0_real, run_eval, analyze, export_store, vllm_e5, profile_prefill
-tests/            E0 and connector logic on a tiny random Mistral (CPU, under a second)
+tests/            E0 and connector logic on tiny random Qwen3 and Mistral models (CPU, about a second)
 slurm/            Slurm job scripts
 docs/img/         figures used in this README
 ```

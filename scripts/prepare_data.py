@@ -20,7 +20,7 @@ from splice.retrieval import BM25Retriever, EmbeddingRetriever
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--locomo", default="data/locomo10.json")
-    ap.add_argument("--tokenizer", default="mistralai/Mistral-7B-Instruct-v0.3")
+    ap.add_argument("--tokenizer", default="Qwen/Qwen3-8B")
     ap.add_argument("--target-tokens", type=int, default=256)
     ap.add_argument("--k", type=int, default=10)
     ap.add_argument("--out", default="data")
@@ -69,11 +69,11 @@ def main():
     ours = pb.full(system, [first["token_ids"]], q)
     official = tok.apply_chat_template(
         [{"role": "system", "content": system}, {"role": "user", "content": first["text"] + "\n" + q}],
-        tokenize=True,
+        tokenize=True, add_generation_prompt=True, enable_thinking=False,  # Mistral ignores both kwargs
     )
     if hasattr(official, "input_ids"):
         official = official["input_ids"]
-    print("\nlayout check vs apply_chat_template (expect small whitespace differences only):")
+    print("\nlayout check vs apply_chat_template (ChatML should match exactly; Mistral differs only in whitespace):")
     print("  ours    :", repr(tok.decode(ours)[:160]), "...", repr(tok.decode(ours)[-60:]))
     print("  official:", repr(tok.decode(official)[:160]), "...", repr(tok.decode(official)[-60:]))
 

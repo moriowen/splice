@@ -14,7 +14,7 @@ import os
 from huggingface_hub import snapshot_download
 # HF-format shards only; skip consolidated.safetensors (a second 14 GB copy for mistral-inference)
 p = snapshot_download(os.environ["MODEL"],
-                      allow_patterns=["*.json", "model-*.safetensors", "tokenizer*"])
+                      allow_patterns=["*.json", "*.txt", "model-*.safetensors", "tokenizer*"])
 print("model at", p)
 EOF
 

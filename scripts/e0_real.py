@@ -31,7 +31,7 @@ def kl(p_logits, q_logits):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default="mistralai/Mistral-7B-Instruct-v0.3")
+    ap.add_argument("--model", default="Qwen/Qwen3-8B")
     ap.add_argument("--chunks", default="data/chunks.json")
     ap.add_argument("--retrieval", default="data/retrieval_k10.json")
     ap.add_argument("--n", type=int, default=20)

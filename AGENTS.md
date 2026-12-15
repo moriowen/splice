@@ -52,6 +52,8 @@ gets F1 0.210 vs 0.319 for full prefill, and the model answers "not mentioned" f
 
 **Order of work:**
 
+0. **Re-baseline on Qwen3-8B.** E0 gate, then `full`, `full_context`, re-position and the
+   AgentKVShift budget sweep over all 1,986 questions.
 1. **Diagnose.** Measure the true per-token, per-layer KV error of reused chunks against full
    prefill: its rank, how uniform it is within a chunk, how it grows with depth, and which
    tokens the question attends to. This step is the learning core; keep its plots and notes.
@@ -67,8 +69,15 @@ registered in `make_plan`. Keep the reimplemented AgentKVShift unchanged as the 
 
 ## Fixed decisions
 
-- **Model:** Mistral-7B-Instruct-v0.3, the model AgentKVShift reports on LoCoMo, so numbers
-  compare with theirs.
+- **Model:** Qwen3-8B (`Qwen/Qwen3-8B`, ungated), thinking off. It is dense: all 36 layers
+  are full attention (GQA, 8 KV heads, head_dim 128, QK-norm, RoPE theta 1e6), so every
+  layer has per-token KV to reuse. Phase 1 ran on Mistral-7B-Instruct-v0.3 (the model
+  AgentKVShift reports on LoCoMo); its numbers are not comparable with Qwen3 runs, so the
+  phase 2 baselines (full, re-position, AgentKVShift) must be re-run on Qwen3.
+- **Hybrid models are out.** Qwen3.5 (e.g. Qwen3.5-9B) has 24 of 32 layers as Gated DeltaNet
+  linear attention: no per-token KV, and a recurrent state that depends on every earlier
+  token in order. A chunk cached alone can't be reused at a new position there, and those
+  layers force a full prefill of every token.
 - **Data:** LoCoMo for quality (10 conversations, 1,986 questions). A synthetic pool with
   Zipf-distributed popularity for systems measurements.
 - **Compute:** the Futurama cluster (Slurm), on an 80 GB GPU for fp32 and serving runs.
@@ -78,9 +87,13 @@ registered in `make_plan`. Keep the reimplemented AgentKVShift unchanged as the 
 - **Chunks** are whole turns from one session, packed greedily to ~256 tokens, never split
   mid-turn, each starting with LoCoMo's `DATE: ...\nCONVERSATION:\n` header. Each chunk is
   tokenized once; prompts are token-ID concatenations, never re-tokenized text. With the
-  Mistral tokenizer the 10 conversations are 17K-31K tokens.
-- **Chunk cache convention:** a chunk is prefilled after `[BOS][INST]` and only its slice is
-  kept. The system prefix sits at position 0 and is cached exactly.
+  Mistral tokenizer the 10 conversations are 17K-31K tokens. `data/` is per tokenizer:
+  re-run `prepare_data.py` after a model change (scripts assert the tokenizer matches).
+- **Chunk cache convention:** a chunk is prefilled after the opening of the user turn
+  (`<|im_start|>user\n` for Qwen3, `[BOS][INST]` for Mistral) and only its slice is kept.
+  The system prefix sits at position 0 and is cached exactly. `splice/prompt.py` holds both
+  layouts; ChatML text matches `apply_chat_template(enable_thinking=False)`, and ids differ
+  only where segments join.
 - **Store** holds post-RoPE keys; re-rotation by a position delta in fp32, cast once.
 - **Baselines:** `full` (full prefill of the same retrieved prompt) is the reference for every
   method; `full_context` (whole conversation, no retrieval) is the quality ceiling.
@@ -89,7 +102,7 @@ registered in `make_plan`. Keep the reimplemented AgentKVShift unchanged as the 
 - **Pin vLLM 0.27.1.** The connector API changes between releases. LMCache's blend path is
   broken on recent vLLM (LMCache issues #4476 and #5101); keep it out of the stack.
 
-## Results so far (phase 1)
+## Results so far (phase 1, Mistral-7B-Instruct-v0.3)
 
 - **E0 passed** (Oct 7, 2026, H100, 20 LoCoMo prompts, fp32): worst max-abs
   logit error 4.6e-5 vs HF, 7.3e-5 for 100% recompute, 4.2e-5 for the identity case (gate
@@ -171,7 +184,7 @@ Setup and commands (local CPU for tests; GPU node for real runs):
 
 ```bash
 python3.11 -m venv .venv && .venv/bin/pip install -e '.[dev]'
-.venv/bin/python -m pytest                       # E0 logic on a tiny random Mistral, CPU, <1 s
+.venv/bin/python -m pytest                       # E0 logic on tiny random Qwen3 + Mistral, CPU, ~1 s
 curl -sSL -o data/locomo10.json https://raw.githubusercontent.com/snap-research/locomo/main/data/locomo10.json
 python scripts/prepare_data.py --k 10            # data/chunks.json, data/retrieval_k10.json
 python scripts/e0_real.py --n 20                 # E0 gate on the real model + bf16 noise floor
@@ -181,10 +194,10 @@ python scripts/analyze.py results/full_top10_bf16.jsonl results/*.jsonl --out re
 python scripts/run_eval.py --method full --topk 6       # first k of the saved top-10 (E2)
 ```
 
-**Model source.** The official `mistralai/Mistral-7B-Instruct-v0.3` is gated. Jobs default
-to the ungated mirror `unsloth/mistral-7b-instruct-v0.3` (`MODEL` in `slurm/env.sh`). Its three
-weight shards have the same SHA-256 as the official ones (checked Oct 7, 2026). Every summary
-records the model id. Results land in `results/<name>.jsonl` plus `.summary.json` with the
+**Model source.** Jobs default to `Qwen/Qwen3-8B` (`MODEL` in `slurm/env.sh`; ~16 GB bf16).
+To reproduce phase 1, set `MODEL=unsloth/mistral-7b-instruct-v0.3`, an ungated mirror whose
+weight shards have the same SHA-256 as the gated official repo. Every summary records the
+model id. Results land in `results/<name>.jsonl` plus `.summary.json` with the
 full config.
 
 **The real model runs only on a cluster GPU node.** `run_eval.py` and `e0_real.py` exit when no CUDA GPU is
@@ -219,7 +232,7 @@ Futurama facts (checked Dec 15, 2026):
 - System python is 3.9 and there is no `module` command. `slurm/setup.sh` and
   `slurm/setup_vllm.sh` create the venvs with `uv` (in `~/.local/bin`).
 - **Storage.** Home is a 50 GB NFS quota shared with other projects (7.4 GB free on Dec 15).
-  The model alone is ~15 GB and the conv-26 KV store ~2.8 GB. There is no shared scratch.
+  The model alone is ~16 GB and the conv-26 KV store ~3 GB. There is no shared scratch.
   The H100 node has ~750 GB free on its local disk (`/tmp`); `/localscratch` holds only
   per-job directories. `SPLICE_ROOT` (read by `slurm/env.sh`) sets where the project, venvs
   and HF cache live. On node-local storage, every job (including `prepare.sbatch` and setup)
@@ -237,7 +250,8 @@ Futurama facts (checked Dec 15, 2026):
   2*head_dim)` with K in the first half; keys are cached post-RoPE. The scheduler offers the
   connector a block-aligned local hit and takes its count as the external hit.
 - The store is built offline by `scripts/export_store.py` from the Transformers path, in
-  vLLM's packed layout: ~128 KiB per token, ~2.8 GB for conv-26, ~35 GB for all ten.
+  vLLM's packed layout: 144 KiB per token for Qwen3-8B (128 KiB for Mistral), so ~3 GB for
+  conv-26 and ~40 GB for all ten.
 - vLLM has its own venv (`slurm/setup_vllm.sh`) because it pins its own torch. Our package is
   installed there with `--no-deps`.
 - Run the connector with prefix caching off.

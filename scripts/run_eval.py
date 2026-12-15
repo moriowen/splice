@@ -116,7 +116,7 @@ def main():
                              "agentkvshift"])
     ap.add_argument("--budget", type=float, help="recompute ratio for cacheblend / agentkvshift")
     ap.add_argument("--epic-k", type=int, help="tokens recomputed at the start of each chunk")
-    ap.add_argument("--model", default="mistralai/Mistral-7B-Instruct-v0.3")
+    ap.add_argument("--model", default="Qwen/Qwen3-8B")
     ap.add_argument("--dtype", default="bf16", choices=DTYPES)
     ap.add_argument("--chunks", default="data/chunks.json")
     ap.add_argument("--retrieval", default="data/retrieval_k10.json")
@@ -224,7 +224,7 @@ def main():
         "name": name,
         "config": {**vars(args), "torch": torch.__version__, "transformers": transformers.__version__,
                    "gpu": torch.cuda.get_device_name() if dev.type == "cuda" else platform.processor(),
-                   "chunk_context": "bos_inst", "retrieval_k": ret["k"], "topk_used": topk},
+                   "chunk_context": pb.chunk_context(), "chat_format": pb.format, "retrieval_k": ret["k"], "topk_used": topk},
         "n": len(rows),
         "f1_headline_cat1to4": mean(head),
         "per_category": {c: {"n": len(v), "mean": mean(v)} for c, v in sorted(by_cat.items())},
