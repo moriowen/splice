@@ -7,11 +7,15 @@
 # official repo, export HF_TOKEN for an account that accepted the Mistral license.
 source "$(dirname "$0")/env.sh"
 
-python3 -c 'import sys; assert sys.version_info >= (3, 10), sys.version' \
-    || { echo "need python >= 3.10 (module load python/3.11.9)"; exit 1; }
-
+# System python may be older than 3.10 (Futurama: 3.9), so uv supplies 3.11 when present.
 if [ ! -f "$VENV/bin/activate" ]; then
-    python3 -m venv "$VENV"
+    if command -v uv >/dev/null 2>&1; then
+        uv venv -q --seed --python 3.11 "$VENV"
+    else
+        python3 -c 'import sys; assert sys.version_info >= (3, 10), sys.version' \
+            || { echo "need python >= 3.10, or uv to install it"; exit 1; }
+        python3 -m venv "$VENV"
+    fi
 fi
 set +u; source "$VENV/bin/activate"; set -u
 pip install -q --upgrade pip

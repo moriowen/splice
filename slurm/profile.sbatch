@@ -2,7 +2,7 @@
 #SBATCH -J kv-profile
 #SBATCH -p general
 #SBATCH -N1 -c 8
-#SBATCH --gres=gpu:1
+#SBATCH --gres=gpu:h100:1
 #SBATCH --mem=64G
 #SBATCH -t 0:30:00
 #SBATCH -o logs/%x-%j.out

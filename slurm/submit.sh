@@ -5,17 +5,18 @@
 #   bash slurm/submit.sh --with-baselines   # ... -> full baselines (several GPU-hours)
 #
 # Each job starts only if the previous one succeeded (afterok); if E0 fails, nothing
-# after it runs. GPU=<type> (as listed by `sinfo -o "%P %G"`) requests a GPU type; the default
-# is any GPU in the partition. PARTITION=<name> overrides the default partition (general);
+# after it runs. GPU=<type> (as listed by `sinfo -o "%P %G"`, e.g. h200) overrides the default
+# h100. PARTITION=<name> overrides the default partition (general);
 # ACCOUNT=<charge account> adds -A if your allocation needs one.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p logs
 
 PARTITION="${PARTITION:-general}"
+GPU="${GPU:-h100}"
 extra=()
 [ -n "${ACCOUNT:-}" ] && extra+=(-A "$ACCOUNT")
-gpu=(--gres="gpu:${GPU:+${GPU}:}1")
+gpu=(--gres="gpu:${GPU}:1")
 extra+=(-p "$PARTITION")
 
 j1=$(sbatch --parsable "${extra[@]}" slurm/prepare.sbatch)

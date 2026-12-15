@@ -209,13 +209,21 @@ sbatch --array=0-3 --export=ALL,PER_TASK=4 slurm/array.sbatch slurm/jobs/e1.txt 
 ```
 
 - Jobs chain with `afterok`, so a failed E0 stops everything after it.
-- Default partition is `general`, with `--gres=gpu:1` (any GPU type). Before the first run,
-  check live GPU types and memory with `sinfo -o "%P %a %l %D %G"`. Then set `GPU=<type>`
-  and `PARTITION=<name>` for `submit.sh`, and the `#SBATCH` lines for direct `sbatch`.
-  Mistral-7B in bf16 needs ~15 GB; fp32 E0 and the vLLM serving runs need an 80 GB card.
-- **Storage.** Home has a 15 GB quota, and there is no shared scratch. The model alone is
-  ~15 GB and the conv-26 KV store ~2.8 GB. Set `SPLICE_ROOT` (read by `slurm/env.sh`) to a
-  volume with room before `setup.sh`. Check node-local storage for the KV store.
+
+Futurama facts (checked Dec 15, 2026):
+
+- Partition `general` (12 h max). Jobs request `--gres=gpu:h100:1`; `GPU=h200 bash
+  slurm/submit.sh` overrides it. There is one H100 node (4 x H100 80GB) and one H200 node
+  (4 x H200). Keep the GPU type explicit: `general` also holds AMD MI210/MI300A, ARM GH200
+  and GB10, P40 and V100 nodes, and `--gres=gpu:1` can land on any of them.
+- System python is 3.9 and there is no `module` command. `slurm/setup.sh` and
+  `slurm/setup_vllm.sh` create the venvs with `uv` (in `~/.local/bin`).
+- **Storage.** Home is a 50 GB NFS quota shared with other projects (7.4 GB free on Dec 15).
+  The model alone is ~15 GB and the conv-26 KV store ~2.8 GB. There is no shared scratch.
+  The H100 node has ~750 GB free on its local disk (`/tmp`); `/localscratch` holds only
+  per-job directories. `SPLICE_ROOT` (read by `slurm/env.sh`) sets where the project, venvs
+  and HF cache live. On node-local storage, every job (including `prepare.sbatch` and setup)
+  must run on that same node.
 - Request realistic `-t`: an E1 config over 1,986 questions took ~20 min on an H100.
 - Phase 1 results ran on H100 80GB nodes on another cluster. Re-run `slurm/e0.sbatch` on
   each new GPU type before comparing timings with phase 1.
