@@ -18,8 +18,9 @@ if [ ! -f "$VENV/bin/activate" ]; then
     fi
 fi
 set +u; source "$VENV/bin/activate"; set -u
-pip install -q --upgrade pip
-pip install -q -e '.[dev]'
+# A venv that uv made without --seed has no pip (e.g. reusing an existing VENV=~/qwen-env)
+if [ -x "$VENV/bin/pip" ]; then PIP=(pip); else PIP=(uv pip); fi
+"${PIP[@]}" install -q -e '.[dev]'
 
 if [ ! -f data/locomo10.json ]; then
     curl -sSL -o data/locomo10.json \
