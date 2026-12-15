@@ -3,7 +3,7 @@
     python scripts/plot_e2.py results/e2 --out results/e2/e2_curve.png
 
 Reads ``<method>_top<k>_bf16_n300.jsonl`` for full, reposition and agentkvshift_r0.1 (the
-k-sweep in pace/jobs/e2.txt). Prefill times are from the cuDNN-free code (SDPA_BACKENDS).
+k-sweep in slurm/jobs/e2.txt). Prefill times are from the cuDNN-free code (SDPA_BACKENDS).
 """
 
 import argparse

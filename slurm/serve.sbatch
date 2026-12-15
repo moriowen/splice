@@ -1,8 +1,8 @@
 #!/bin/bash
 #SBATCH -J kv-serve
-#SBATCH -p ice-gpu
+#SBATCH -p general
 #SBATCH -N1 -c 8
-#SBATCH --gres=gpu:h100:1
+#SBATCH --gres=gpu:1
 #SBATCH --mem=160G
 #SBATCH -t 2:00:00
 #SBATCH -o logs/%x-%A_%a.out
@@ -11,12 +11,12 @@
 #   task 0 full       no prefix caching, no connector (full prefill every request)
 #   task 1 prefix     vLLM's automatic prefix caching
 #   task 2 connector  ChunkReuseConnector (method 1), prefix caching off, store in host memory
-# Needs pace/serve_prep.sbatch first.
-#   sbatch --array=0-2 --export=ALL,MODE=e3 pace/serve.sbatch
-#   sbatch --array=0-2 --export=ALL,MODE=e4 pace/serve.sbatch
-#   sbatch --array=0-2 --export=ALL,MODE=e3,REPS=1,LIMIT=20,WORKLOADS=work/e3_k10.jsonl pace/serve.sbatch  # smoke
-source pace/env.sh
-set +u; deactivate 2>/dev/null || true; source "${VLLM_VENV:-$HOME/scratch/splice-vllm-venv312}/bin/activate"; set -u
+# Needs slurm/serve_prep.sbatch first.
+#   sbatch --array=0-2 --export=ALL,MODE=e3 slurm/serve.sbatch
+#   sbatch --array=0-2 --export=ALL,MODE=e4 slurm/serve.sbatch
+#   sbatch --array=0-2 --export=ALL,MODE=e3,REPS=1,LIMIT=20,WORKLOADS=work/e3_k10.jsonl slurm/serve.sbatch  # smoke
+source slurm/env.sh
+set +u; deactivate 2>/dev/null || true; source "${VLLM_VENV:-${SPLICE_ROOT:-$HOME}/splice-vllm-venv312}/bin/activate"; set -u
 export PYTHONPATH="$PROJECT_DIR${PYTHONPATH:+:$PYTHONPATH}"  # this copy's splice, whatever -e install the venv has
 
 MODE="${MODE:-e3}"
@@ -27,11 +27,11 @@ PORT=$(( 20000 + SLURM_JOB_ID % 20000 ))  # unique per array task; two jobs can 
 export VLLM_ENGINE_READY_TIMEOUT_S=1800  # the connector preloads the store during engine start-up
 LIMIT_ARG=${LIMIT:+--limit $LIMIT}
 if [ "$MODE" = e3 ]; then
-    STORE="${STORE:-$HOME/scratch/splice-store-conv26}"
+    STORE="${STORE:-${SPLICE_ROOT:-$HOME}/splice-store-conv26}"
     WORKLOADS="${WORKLOADS:-work/e3_k2.jsonl work/e3_k4.jsonl work/e3_k6.jsonl work/e3_k8.jsonl work/e3_k10.jsonl}"
     CONC="${CONC:-1}"; SEEN=false
 else
-    STORE="${STORE:-$HOME/scratch/splice-store-all}"
+    STORE="${STORE:-${SPLICE_ROOT:-$HOME}/splice-store-all}"
     WORKLOADS="${WORKLOADS:-work/e4_p0.jsonl work/e4_p0.25.jsonl work/e4_p0.5.jsonl work/e4_p0.75.jsonl work/e4_p0.9.jsonl}"
     CONC="${CONC:-16}"; SEEN=true
 fi

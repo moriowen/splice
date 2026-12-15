@@ -1,8 +1,8 @@
 #!/bin/bash
 #SBATCH -J kv-e5
-#SBATCH -p ice-gpu
+#SBATCH -p general
 #SBATCH -N1 -c 8
-#SBATCH --gres=gpu:h100:1
+#SBATCH --gres=gpu:1
 #SBATCH --mem=96G
 #SBATCH -t 2:00:00
 #SBATCH -o logs/%x-%j.out
@@ -11,10 +11,10 @@
 #   2. Transformers reference for the served mode (reposition_aligned)
 #   3. vLLM + ChunkReuseConnector, and plain vLLM full prefill
 #   4. compare
-source pace/env.sh
+source slurm/env.sh
 N="${N:-100}"
-STORE="${STORE:-$HOME/scratch/splice-store-conv26}"
-VLLM_VENV="${VLLM_VENV:-$HOME/scratch/splice-vllm-venv312}"
+STORE="${STORE:-${SPLICE_ROOT:-$HOME}/splice-store-conv26}"
+VLLM_VENV="${VLLM_VENV:-${SPLICE_ROOT:-$HOME}/splice-vllm-venv312}"
 nvidia-smi --query-gpu=name,memory.total --format=csv
 
 [ -f "$STORE/meta.json" ] || python scripts/export_store.py --model "$MODEL" --samples conv-26 --out "$STORE"

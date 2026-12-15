@@ -1,17 +1,17 @@
 #!/bin/bash
 #SBATCH -J kv-sweep
-#SBATCH -p ice-gpu
+#SBATCH -p general
 #SBATCH -N1 -c 8
-#SBATCH --gres=gpu:h100:1
+#SBATCH --gres=gpu:1
 #SBATCH --mem=64G
 #SBATCH -t 3:00:00
 #SBATCH -o logs/%x-%A_%a.out
 # Runs lines of a job list on one GPU: task k runs lines k*PER_TASK+1 .. (k+1)*PER_TASK.
-# Packing several runs per task keeps us far under ICE's 50-jobs-per-user cap (array tasks
+# Packing several runs per task keeps the job count low if the cluster caps jobs per user (array tasks
 # count, and the cap is shared with other jobs). Submit only after E0 passes:
-#   sbatch --array=0-3 --export=ALL,PER_TASK=4 pace/array.sbatch pace/jobs/e1.txt
-#   sbatch --array=0-1 --export=ALL,PER_TASK=8 pace/array.sbatch pace/jobs/e2.txt
-source pace/env.sh
+#   sbatch --array=0-3 --export=ALL,PER_TASK=4 slurm/array.sbatch slurm/jobs/e1.txt
+#   sbatch --array=0-1 --export=ALL,PER_TASK=8 slurm/array.sbatch slurm/jobs/e2.txt
+source slurm/env.sh
 per=${PER_TASK:-1}
 first=$(( SLURM_ARRAY_TASK_ID * per + 1 ))
 nvidia-smi --query-gpu=name,memory.total --format=csv

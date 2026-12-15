@@ -1,0 +1,1 @@
+python scripts/export_store.py --model "$MODEL" --out "${SPLICE_ROOT:-$HOME}/splice-store-all"

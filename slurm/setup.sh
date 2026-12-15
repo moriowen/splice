@@ -1,7 +1,7 @@
 #!/bin/bash
-# One-time setup, run on the ICE login node from the project directory:
+# One-time setup, run on the cluster login node from the project directory:
 #
-#   cd ~/scratch/splice && bash pace/setup.sh
+#   cd ${SPLICE_ROOT:-~}/splice && bash slurm/setup.sh
 #
 # The default MODEL is an ungated mirror (see env.sh), so no HF token is needed. For the
 # official repo, export HF_TOKEN for an account that accepted the Mistral license.
@@ -31,4 +31,4 @@ print("Hugging Face access to", os.environ["MODEL"], "OK")
 EOF
 
 python -m pytest -q  # CPU-only toy-model tests, a few seconds
-echo "setup done. next: bash pace/submit.sh"
+echo "setup done. next: bash slurm/submit.sh"

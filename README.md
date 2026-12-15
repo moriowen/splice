@@ -98,7 +98,7 @@ compared with AgentKVShift at the same charged budget, on the same saved retriev
 | Retrieval | BM25 top-10, saved to disk once; every run reads the same file |
 | Reference | full prefill of the same retrieved prompt; full-context prompt as the quality ceiling |
 | Metric | LoCoMo F1 overall and per category, paired and conversation-level bootstrap CIs |
-| Hardware | H100 80GB on Georgia Tech's PACE ICE cluster |
+| Hardware | H100 80GB (phase 1); Georgia Tech's Futurama cluster from phase 2 on |
 | Serving | vLLM 0.27.1, pinned, with an external KV connector plugin |
 
 ## Experiments
@@ -116,7 +116,7 @@ compared with AgentKVShift at the same charged budget, on the same saved retriev
 
 | Piece | Status |
 |---|---|
-| C1 memory pipeline | built, ran on PACE |
+| C1 memory pipeline | built |
 | C2 KV store, re-rotation, selective recompute, 4 methods | built |
 | E0 correctness gate | **passed** Oct 7: worst max-abs logit error 4.6e-5 vs. a 1e-3 tolerance (20 prompts, fp32) |
 | E1 quality sweep, all 1,986 questions | done: full 0.319, re-position only 0.152, AgentKVShift 0.210 at a 12% budget and 0.302 at 70% (F1, categories 1-4) |
@@ -145,7 +145,7 @@ splice/          the package
   connector_logic.py vLLM-free parts of the connector (unit-tested)
 scripts/          prepare_data, e0_real, run_eval, analyze, export_store, vllm_e5, profile_prefill
 tests/            E0 and connector logic on a tiny random Mistral (CPU, under a second)
-pace/             Slurm job scripts for PACE ICE
+slurm/            Slurm job scripts
 docs/img/         figures used in this README
 ```
 
@@ -161,8 +161,8 @@ python scripts/run_eval.py --method full          # also: reposition, epic, cach
 python scripts/analyze.py results/*.jsonl --out results/table.md
 ```
 
-The real model only runs on a GPU node. The Slurm scripts for Georgia Tech's PACE ICE cluster are
-in `pace/`.
+The real model only runs on a GPU node. The Slurm job scripts are in `slurm/`. Set
+`SPLICE_ROOT` to a volume with about 60 GB free before running `slurm/setup.sh`.
 
 ## References
 

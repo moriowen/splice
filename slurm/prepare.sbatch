@@ -1,13 +1,13 @@
 #!/bin/bash
 #SBATCH -J kv-prepare
-#SBATCH -p ice-cpu
+#SBATCH -p general
 #SBATCH -N1 -c 4
 #SBATCH --mem=16G
 #SBATCH -t 1:00:00
 #SBATCH -o logs/%x-%j.out
 # CPU only: download the model weights once (so GPU jobs don't spend time downloading),
 # then chunk LoCoMo and save BM25 retrievals.
-source pace/env.sh
+source slurm/env.sh
 
 python - <<'EOF'
 import os

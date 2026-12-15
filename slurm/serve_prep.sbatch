@@ -1,15 +1,15 @@
 #!/bin/bash
 #SBATCH -J kv-serveprep
-#SBATCH -p ice-cpu
+#SBATCH -p general
 #SBATCH -N1 -c 4
 #SBATCH --mem=16G
 #SBATCH -t 0:30:00
 #SBATCH -o logs/%x-%j.out
 # E3/E4 request workloads (C4); tokenizer only, so CPU. E4 also needs the chunk store for all
-# ten conversations (~33 GB, GPU): pace/jobs/store_all.txt. E3 uses the conv-26 store from E5.
-#   sbatch pace/serve_prep.sbatch
-#   sbatch --array=0 pace/array.sbatch pace/jobs/store_all.txt
-source pace/env.sh
+# ten conversations (~33 GB, GPU): slurm/jobs/store_all.txt. E3 uses the conv-26 store from E5.
+#   sbatch slurm/serve_prep.sbatch
+#   sbatch --array=0 slurm/array.sbatch slurm/jobs/store_all.txt
+source slurm/env.sh
 mkdir -p work
 for k in 2 4 6 8 10; do
     python scripts/make_workload.py locomo --model "$MODEL" --k "$k" --samples conv-26 --out "work/e3_k$k.jsonl"

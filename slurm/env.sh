@@ -1,12 +1,13 @@
-# Sourced by setup.sh and every job. ICE home is small (~15 GB), so the venv, the HF
-# cache (the model is ~15 GB), pip's cache and the project live under ~/scratch.
-# Override any of these by exporting it before submitting.
+# Sourced by setup.sh and every job. The venv, the HF cache (the model is ~15 GB), pip's
+# cache and the project live under SPLICE_ROOT (default: $HOME). Set SPLICE_ROOT to a volume
+# with ~60 GB free when home has a small quota. Override any path by exporting it before
+# submitting.
 set -eo pipefail
 
-PROJECT_DIR="${PROJECT_DIR:-$HOME/scratch/splice}"
-VENV="${VENV:-$HOME/scratch/splice-venv}"
-export HF_HOME="${HF_HOME:-$HOME/scratch/hf}"
-export PIP_CACHE_DIR="${PIP_CACHE_DIR:-$HOME/scratch/pip-cache}"
+PROJECT_DIR="${PROJECT_DIR:-${SPLICE_ROOT:-$HOME}/splice}"
+VENV="${VENV:-${SPLICE_ROOT:-$HOME}/splice-venv}"
+export HF_HOME="${HF_HOME:-${SPLICE_ROOT:-$HOME}/hf}"
+export PIP_CACHE_DIR="${PIP_CACHE_DIR:-${SPLICE_ROOT:-$HOME}/pip-cache}"
 # Default: ungated mirror of Mistral-7B-Instruct-v0.3. Its three weight shards have the same
 # SHA-256 as the official repo (checked Oct 7, 2026); only a pad_token and metadata differ.
 # With HF_TOKEN and the license accepted, MODEL=mistralai/Mistral-7B-Instruct-v0.3 also works.
